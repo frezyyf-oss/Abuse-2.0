@@ -22,6 +22,7 @@ private final class AbuseSettingsControllerArguments {
 
 private enum AbuseSettingsSection: Int32 {
     case epicGift
+    case language
 }
 
 public enum AbuseSettingsEntryTag: ItemListItemTag {
@@ -50,9 +51,17 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
     case replaceReal(PresentationTheme, String, Bool)
     case replaceRealInfo(PresentationTheme, String)
     case roll(PresentationTheme, String)
+    case languageHeader(PresentationTheme, String)
+    case languageRussian(PresentationTheme, String, Bool)
+    case languageEnglish(PresentationTheme, String, Bool)
 
     var section: ItemListSectionId {
-        return AbuseSettingsSection.epicGift.rawValue
+        switch self {
+        case .languageHeader, .languageRussian, .languageEnglish:
+            return AbuseSettingsSection.language.rawValue
+        default:
+            return AbuseSettingsSection.epicGift.rawValue
+        }
     }
 
     var stableId: Int32 {
@@ -77,6 +86,12 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
             return 8
         case .roll:
             return 9
+        case .languageHeader:
+            return 10
+        case .languageRussian:
+            return 11
+        case .languageEnglish:
+            return 12
         }
     }
 
@@ -129,6 +144,21 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
             return false
         case let .roll(lhsTheme, lhsText):
             if case let .roll(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                return true
+            }
+            return false
+        case let .languageHeader(lhsTheme, lhsText):
+            if case let .languageHeader(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                return true
+            }
+            return false
+        case let .languageRussian(lhsTheme, lhsText, lhsSelected):
+            if case let .languageRussian(rhsTheme, rhsText, rhsSelected) = rhs, lhsTheme === rhsTheme, lhsText == rhsText, lhsSelected == rhsSelected {
+                return true
+            }
+            return false
+        case let .languageEnglish(lhsTheme, lhsText, lhsSelected):
+            if case let .languageEnglish(rhsTheme, rhsText, rhsSelected) = rhs, lhsTheme === rhsTheme, lhsText == rhsText, lhsSelected == rhsSelected {
                 return true
             }
             return false
@@ -200,6 +230,20 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: text, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.roll()
             })
+        case let .languageHeader(_, text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+        case let .languageRussian(_, text, selected):
+            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: text, style: .left, checked: selected, zeroSeparatorInsets: false, sectionId: self.section, action: {
+                arguments.updateSettings { settings in
+                    settings.epicGiftMessageLanguage = .russian
+                }
+            })
+        case let .languageEnglish(_, text, selected):
+            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: text, style: .left, checked: selected, zeroSeparatorInsets: false, sectionId: self.section, action: {
+                arguments.updateSettings { settings in
+                    settings.epicGiftMessageLanguage = .english
+                }
+            })
         }
     }
 }
@@ -221,6 +265,9 @@ private func abuseSettingsControllerEntries(presentationData: PresentationData, 
     entries.append(.replaceReal(presentationData.theme, strings.AbuseSettings_ReplaceRealWithdrawals, state.settings.epicGiftReplaceRealWithdrawals))
     entries.append(.replaceRealInfo(presentationData.theme, strings.AbuseSettings_ReplaceRealWithdrawalsInfo))
     entries.append(.roll(presentationData.theme, strings.AbuseSettings_Roll))
+    entries.append(.languageHeader(presentationData.theme, strings.AbuseSettings_LanguageTitle))
+    entries.append(.languageRussian(presentationData.theme, "Русский", state.settings.epicGiftMessageLanguage == .russian))
+    entries.append(.languageEnglish(presentationData.theme, "English", state.settings.epicGiftMessageLanguage == .english))
     return entries
 }
 

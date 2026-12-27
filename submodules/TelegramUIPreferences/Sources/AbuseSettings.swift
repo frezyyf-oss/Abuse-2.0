@@ -1,28 +1,54 @@
 import Foundation
 
+public enum AbuseMessageLanguage: String, Codable, Equatable {
+    case russian = "ru"
+    case english = "en"
+}
+
 public struct AbuseSettings: Codable, Equatable {
     public var epicGiftDiamondEnabled: Bool
     public var epicGiftFakeMessagesEnabled: Bool
     public var epicGiftFakeMessagesCount: Int
     public var epicGiftReplaceRealWithdrawals: Bool
+    public var epicGiftMessageLanguage: AbuseMessageLanguage
+
+    private enum CodingKeys: String, CodingKey {
+        case epicGiftDiamondEnabled
+        case epicGiftFakeMessagesEnabled
+        case epicGiftFakeMessagesCount
+        case epicGiftReplaceRealWithdrawals
+        case epicGiftMessageLanguage
+    }
 
     public init(
         epicGiftDiamondEnabled: Bool,
         epicGiftFakeMessagesEnabled: Bool,
         epicGiftFakeMessagesCount: Int,
-        epicGiftReplaceRealWithdrawals: Bool
+        epicGiftReplaceRealWithdrawals: Bool,
+        epicGiftMessageLanguage: AbuseMessageLanguage
     ) {
         self.epicGiftDiamondEnabled = epicGiftDiamondEnabled
         self.epicGiftFakeMessagesEnabled = epicGiftFakeMessagesEnabled
         self.epicGiftFakeMessagesCount = epicGiftFakeMessagesCount
         self.epicGiftReplaceRealWithdrawals = epicGiftReplaceRealWithdrawals
+        self.epicGiftMessageLanguage = epicGiftMessageLanguage
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.epicGiftDiamondEnabled = try container.decodeIfPresent(Bool.self, forKey: .epicGiftDiamondEnabled) ?? AbuseSettings.defaults.epicGiftDiamondEnabled
+        self.epicGiftFakeMessagesEnabled = try container.decodeIfPresent(Bool.self, forKey: .epicGiftFakeMessagesEnabled) ?? AbuseSettings.defaults.epicGiftFakeMessagesEnabled
+        self.epicGiftFakeMessagesCount = try container.decodeIfPresent(Int.self, forKey: .epicGiftFakeMessagesCount) ?? AbuseSettings.defaults.epicGiftFakeMessagesCount
+        self.epicGiftReplaceRealWithdrawals = try container.decodeIfPresent(Bool.self, forKey: .epicGiftReplaceRealWithdrawals) ?? AbuseSettings.defaults.epicGiftReplaceRealWithdrawals
+        self.epicGiftMessageLanguage = try container.decodeIfPresent(AbuseMessageLanguage.self, forKey: .epicGiftMessageLanguage) ?? AbuseSettings.defaults.epicGiftMessageLanguage
     }
 
     public static let defaults = AbuseSettings(
         epicGiftDiamondEnabled: true,
         epicGiftFakeMessagesEnabled: true,
         epicGiftFakeMessagesCount: 3,
-        epicGiftReplaceRealWithdrawals: true
+        epicGiftReplaceRealWithdrawals: true,
+        epicGiftMessageLanguage: .russian
     )
 }
 
@@ -56,38 +82,43 @@ public final class AbuseSettingsStore: @unchecked Sendable {
 
     private static let settingsKey = "abuse.eahat.settings.v1"
     private static let diamondKey = "abuse.eahat.epicGift.diamond.v1"
-    private static let fakeMessagesKey = "abuse.eahat.epicGift.fakeMessages.v1"
-    private static let mappingKey = "abuse.eahat.epicGift.withdrawalMapping.v1"
+    private static let fakeMessagesKey = "abuse.eahat.epicGift.fakeMessages.v2"
+    private static let mappingKey = "abuse.eahat.epicGift.withdrawalMapping.v2"
     private static let withdrawalPattern = try! NSRegularExpression(
         pattern: "^🎉 (.+?) #(\\d+) (?:успешно выведен|has been withdrawn)"
     )
-    private static let overlayGiftNames = [
-        "Neko Helmet", "Crystal Ball", "Victory Medal", "Pretty Posy", "Love Candle",
-        "Cupid Charm", "Diamond Ring", "Light Sword", "Jolly Chimp", "Stellar Rocket",
-        "Spring Basket", "Signet Ring", "Bonded Ring", "Snoop Dogg", "Money Pot",
-        "Desk Calendar", "Witch Hat"
-    ]
     private static let giftCatalog = [
-        "Neko Helmet", "Crystal Ball", "Victory Medal", "Pretty Posy", "Love Candle",
-        "Cupid Charm", "Diamond Ring", "Light Sword", "Jolly Chimp", "Stellar Rocket",
-        "Spring Basket", "Signet Ring", "Bonded Ring", "Snoop Dogg", "Money Pot",
-        "Desk Calendar", "Witch Hat", "Swiss Watch", "Loot Bag", "Gem Signet",
-        "Mini Oscar", "Hoarse Horse", "Jingle Bells", "Sakura Flower", "Eternal Candle",
-        "Jack-in-the-Box", "Toy Bear", "Mood Pack", "Swag Bag", "Whip Cupcake",
-        "Ginger Cookie", "Lunar Snake", "Heart Box", "Magic Wand", "Golden Cup",
-        "Treasure Chest", "Silver Ring", "Golden Ring", "Platinum Ring", "Crown Jewels",
-        "Love Letter", "Snow Globe", "Snowflake", "Fireworks", "Champagne",
-        "Teddy Bear", "Snow Bunny", "Red Rose", "Gift Box", "Star Dust",
-        "Moon Stone", "Sun Flower", "Fire Heart", "Ruby Crown", "Pearl Ring",
-        "Gold Watch", "Lucky Coin", "Wish Lamp", "Little Star", "Candy Cane",
-        "Liberty Figure", "Mirage Lamp", "Trapped Heart", "Tama Gadget", "UFC Strike",
-        "Golden Treasure", "Silver Pendant", "Crystal Kingdom", "Royal Scepter",
-        "Golden Phoenix", "Diamond Tiara", "Cosmic Rocket", "Lucky Charm", "Angel Wings",
-        "Secret Garden", "Mystic Crystal", "Star Necklace", "Moon Rabbit", "Fire Dragon",
-        "Blue Whale", "Pink Dolphin", "White Tiger", "Black Panther", "Golden Eagle",
-        "Silver Fox", "Red Panda", "Snow Leopard", "Sea Turtle", "Polar Bear",
-        "Koala Bear", "Panda Bear", "Honey Bear", "Lucky Cat", "Rainbow Unicorn",
-        "Baby Dragon", "Heart Beat", "Star Light", "Moon Light", "Sun Rise"
+        "Plush Pepe", "Heart Locket", "Resistance Dog", "Precious Peach",
+        "Scared Cat", "Heroic Helmet", "Durov’s Glasses", "Loot Bag",
+        "Westside Sign", "Nail Bracelet", "Astral Shard", "Mighty Arm",
+        "Hoarse Horse", "Low Rider", "Perfume Bottle", "Ion Gem",
+        "Mini Oscar", "Artisan Brick", "Swiss Watch", "Gem Signet",
+        "Magic Potion", "Voodoo Doll", "Kissed Frog", "Sharp Tongue",
+        "Vintage Cigar", "Bonded Ring", "Neko Helmet", "Diamond Ring",
+        "Genie Lamp", "Signet Ring", "Toy Bear", "Electric Skull",
+        "Eternal Rose", "Rare Bird", "Khabib’s Papakha", "Sky Stilettos",
+        "Bling Binky", "Cupid Charm", "UFC Strike", "Trapped Heart",
+        "Sleigh Bell", "Love Potion", "Snoop Cigar", "Ionic Dryer",
+        "Valentine Box", "Crystal Ball", "Record Player", "Skull Flower",
+        "Flying Broom", "Love Candle", "Mad Pumpkin", "Lucky Locket",
+        "Top Hat", "Sakura Flower", "Hanging Star", "Berry Box",
+        "Bunny Muffin", "Jelly Bunny", "Joyful Bundle", "Myth Mask",
+        "Evil Eye", "Jingle Bells", "Snow Globe", "Fine Pen",
+        "Jolly Chimp", "Santa Hat", "Snow Mittens", "Light Sword",
+        "Eternal Candle", "Moon Pendant", "Lush Bouquet", "Spy Agaric",
+        "Input Key", "Surge Board", "Holiday Drink", "Snoop Dogg",
+        "Bow Tie", "Faith Amulet", "Ginger Cookie", "Liberty Figure",
+        "Spring Basket", "Swag Bag", "Witch Hat", "Restless Jar",
+        "Cookie Heart", "Winter Wreath", "Pretty Posy", "Party Sparkler",
+        "Hex Pot", "Clover Pin", "Mousse Cake", "Desk Calendar",
+        "Timeless Book", "Stellar Rocket", "Star Notepad", "Homemade Cake",
+        "Spiced Wine", "Money Pot", "Pet Snake", "Victory Medal",
+        "Fresh Socks", "Tama Gadget", "Candy Cane", "Mood Pack",
+        "Happy Brownie", "Jack-in-the-Box", "B-Day Candle", "Xmas Stocking",
+        "Hypno Lollipop", "Ice Cream", "Whip Cupcake", "Pool Float",
+        "Big Year", "Mirage Lamp", "Vice Cream", "Instant Ramen",
+        "Chill Flame", "Easter Egg", "Lol Pop", "Snake Box",
+        "Lunar Snake", "Jester Hat"
     ]
 
     private let lock = NSLock()
@@ -250,7 +281,7 @@ public final class AbuseSettingsStore: @unchecked Sendable {
             self.saveFakeMessagesLocked([])
             return []
         }
-        let gifts = Self.overlayGiftNames.shuffled(using: &rng)
+        let gifts = Self.giftCatalog.shuffled(using: &rng)
         var ago = Int.random(in: 20...30, using: &rng)
         var newestFirst: [AbuseEpicGiftFakeMessage] = []
         newestFirst.reserveCapacity(count)

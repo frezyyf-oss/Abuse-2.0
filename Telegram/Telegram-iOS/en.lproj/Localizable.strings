@@ -17789,3 +17789,4 @@ Error: %8$@";
 "AbuseSettings.ReplaceRealWithdrawalsInfo" = "Replaces the gift and number in real withdrawal notifications with random ones.";
 "AbuseSettings.Roll" = "Roll New Values";
 "AbuseSettings.RolledInfo" = "New values rolled.";
+"AbuseSettings.LanguageTitle" = "Message Language";

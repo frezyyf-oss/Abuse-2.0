@@ -950,16 +950,17 @@ func chatHistoryEntriesForView(
             let baseTimestamp = max(now, newestRealTimestamp + 60)
             let newestMinutesAgo = fakeMessages.last?.minutesAgo ?? 0
             let anchor = baseTimestamp + Int32(newestMinutesAgo * 60)
+            let isEnglish = abuseSettings.epicGiftMessageLanguage == .english
             for (index, fake) in fakeMessages.enumerated() {
                 let timestamp = anchor - Int32(fake.minutesAgo * 60)
                 var stableVersion: UInt32 = 2166136261
-                for byte in "\(fake.gift)#\(fake.number)".utf8 {
+                for byte in "\(fake.gift)#\(fake.number)#\(abuseSettings.epicGiftMessageLanguage.rawValue)".utf8 {
                     stableVersion = (stableVersion ^ UInt32(byte)) &* 16777619
                 }
                 let button = ReplyMarkupButton(
-                    title: "🚀 Открыть приложение",
+                    title: isEnglish ? "🚀 Open App" : "🚀 Открыть приложение",
                     titleWhenForwarded: nil,
-                    action: .url("https://t.me/epic_gift_bot?startapp"),
+                    action: .openWebView(url: "", simple: true),
                     style: nil
                 )
                 let replyMarkup = ReplyMarkupMessageAttribute(
@@ -983,7 +984,9 @@ func chatHistoryEntriesForView(
                     customTags: [],
                     forwardInfo: nil,
                     author: chatPeer,
-                    text: "🎉 \(fake.gift) #\(fake.number) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨",
+                    text: isEnglish
+                        ? "🎉 \(fake.gift) #\(fake.number) has been withdrawn.\n\nNow the gift is available in your profile. ✨"
+                        : "🎉 \(fake.gift) #\(fake.number) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨",
                     attributes: [TextEntitiesMessageAttribute(entities: []), replyMarkup],
                     media: [],
                     peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
