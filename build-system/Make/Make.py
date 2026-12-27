@@ -8,6 +8,8 @@ import tempfile
 import subprocess
 import shutil
 import glob
+import plistlib
+import zipfile
 
 from BuildEnvironment import resolve_executable, call_executable, run_executable_with_output, BuildEnvironmentVersions, BuildEnvironment
 from ProjectGeneration import generate
@@ -470,6 +472,10 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
     os.makedirs(configuration_repository_path, exist_ok=True)
 
     build_configuration = build_configuration_from_json(path=arguments.configurationPath)
+    if getattr(arguments, 'sideloadly', False):
+        build_configuration.enable_siri = False
+        build_configuration.enable_icloud = False
+        bazel_command_line.common_build_args += ['--//Telegram:sideloadly', '--//Telegram:disableExtensions']
 
     with open(configuration_repository_path + '/WORKSPACE', 'w+') as file:
         pass
@@ -616,7 +622,18 @@ def resolve_watch_provisioning_profile(arguments, base_path):
     return None
 
 
+def verify_standalone_ipa(path):
+    with zipfile.ZipFile(path) as ipa:
+        info = plistlib.loads(ipa.read('Payload/Telegram.app/Info.plist'))
+        if info.get('TelegramStandaloneStorage') is not True:
+            raise ValueError('Missing standalone storage flag in the packaged app')
+        if any('.appex/' in name or name.startswith('Payload/Telegram.app/Watch/') for name in ipa.namelist()):
+            raise ValueError('Standalone IPA must not contain extensions or a watch app')
+
+
 def build(bazel, arguments):
+    if arguments.sideloadly and arguments.embedWatchApp:
+        raise ValueError('--sideloadly cannot embed a watch app')
     if PostboxImportCheck.run(os.getcwd()) != 0:
         sys.exit(1)
     if QuickJSImportCheck.run(os.getcwd()) != 0:
@@ -672,6 +689,8 @@ def build(bazel, arguments):
     # App Store review rejects a non-public libicucore function, and nothing before it does (ICUImportCheck.py).
     # bazel-bin is this build's configuration now; a --target build makes no .ipa.
     built_ipa_path = 'bazel-bin/Telegram/Telegram.ipa'
+    if arguments.sideloadly and not arguments.target:
+        verify_standalone_ipa(built_ipa_path)
     if os.path.exists(built_ipa_path) and ICUImportCheck.run([built_ipa_path]) != 0:
         sys.exit(1)
     # JavaScriptCore only where the JSC switch is set, and the backend's private functions weak there (spec D11).
@@ -1088,6 +1107,11 @@ if __name__ == '__main__':
         metavar='number'
     )
     add_project_and_build_common_arguments(buildParser)
+    buildParser.add_argument(
+        '--sideloadly',
+        action='store_true',
+        help='Build a standalone IPA with private storage and no app extensions.'
+    )
     buildParser.add_argument(
         '--configuration',
         choices=[

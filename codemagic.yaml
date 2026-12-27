@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned:
-    name: Abuse 2.0 unsigned IPA
+    name: Abuse 2.0 Sideloadly IPA
     instance_type: mac_mini_m4
     max_build_duration: 120
     environment:
@@ -12,6 +12,13 @@ workflows:
       cache_paths:
         - ~/telegram-bazel-cache
     scripts:
+      - name: Check standalone storage
+        script: |
+          set -euo pipefail
+          xcrun swiftc submodules/TelegramUI/Sources/StandaloneStorage.swift \
+            build-system/Make/tests/StandaloneStorageCheck.swift \
+            -o "$TMPDIR/StandaloneStorageCheck"
+          "$TMPDIR/StandaloneStorageCheck"
       - name: Checkout submodules
         script: |
           set -euo pipefail
@@ -41,6 +48,7 @@ workflows:
             --overrideXcodeVersion \
             --cacheDir "$HOME/telegram-bazel-cache" \
             build \
+            --sideloadly \
             --continueOnError \
             --configurationPath build-system/appstore-configuration.json \
             --codesigningInformationPath build-system/fake-codesigning \

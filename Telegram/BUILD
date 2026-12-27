@@ -80,6 +80,17 @@ bool_flag(
 )
 
 bool_flag(
+    name = "sideloadly",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "sideloadlySetting",
+    flag_values = {":sideloadly": "True"},
+)
+
+bool_flag(
     name = "disableProvisioningProfiles",
     build_setting_default = False,
     visibility = ["//visibility:public"],
@@ -586,6 +597,24 @@ official_background_gpu_fragment = """
 <true/>
 """
 background_gpu_fragment = official_background_gpu_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
+
+plist_fragment(
+    name = "StandaloneEntitlements",
+    extension = "entitlements",
+    template = """
+    <key>application-identifier</key>
+    <string>{team}.{bundle}</string>
+    """.format(team = telegram_team_id, bundle = telegram_bundle_id),
+)
+
+plist_fragment(
+    name = "StandaloneInfoPlist",
+    extension = "plist",
+    template = """
+    <key>TelegramStandaloneStorage</key>
+    <true/>
+    """,
+)
 
 plist_fragment(
     name = "TelegramEntitlements",
@@ -2041,14 +2070,20 @@ ios_application(
         ":disableProvisioningProfilesSetting": None,
         "//conditions:default": ":Telegram_xcode_profile" if telegram_use_xcode_managed_codesigning else "@build_configuration//provisioning:Telegram.mobileprovision",
     }),
-    entitlements = ":TelegramEntitlements.entitlements",
+    entitlements = select({
+        ":sideloadlySetting": ":StandaloneEntitlements.entitlements",
+        "//conditions:default": ":TelegramEntitlements.entitlements",
+    }),
     infoplists = [
         ":TelegramInfoPlist",
         ":BuildNumberInfoPlist",
         ":VersionInfoPlist",
         ":RequiredDeviceCapabilitiesPlist",
         ":UrlTypesInfoPlist",
-    ],
+    ] + select({
+        ":sideloadlySetting": [":StandaloneInfoPlist"],
+        "//conditions:default": [],
+    }),
     app_icons = [ ":{}_icon".format(name) for name in composer_icon_folders ],
     alternate_icons = [
         ":{}".format(name) for name in alternate_icon_folders
