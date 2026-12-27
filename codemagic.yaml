@@ -18,6 +18,14 @@ workflows:
         script: |
           set -euo pipefail
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+      - name: Install build tools
+        script: |
+          set -euo pipefail
+          if ! command -v ccache >/dev/null 2>&1; then
+            brew install ccache
+          fi
+          sudo ln -sf "$(command -v ccache)" /usr/local/bin/ccache
+          sudo ln -sf /usr/sbin/sysctl /usr/local/bin/sysctl
       - name: Install Metal Toolchain
         script: |
           set -euo pipefail
