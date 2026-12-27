@@ -8,6 +8,9 @@ workflows:
       vars:
         TELEGRAM_API_ID: "2040"
         TELEGRAM_API_HASH: "b18441a1ff607e10a989891a5462e627"
+    cache:
+      cache_paths:
+        - ~/telegram-bazel-cache
     scripts:
       - name: Checkout submodules
         script: |

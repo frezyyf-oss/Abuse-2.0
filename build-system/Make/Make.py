@@ -191,13 +191,7 @@ class BazelCommandLine:
                 '--ios_multi_cpus=arm64',
 
                 # Always build universal Watch binaries.
-                '--watchos_cpus=arm64_32',
-
-                # Generate DSYM files when building.
-                '--apple_generate_dsym',
-
-                # Require DSYM files as build output.
-                '--output_groups=+dsyms',
+                '--watchos_cpus=arm64_32'
             ] + self.common_release_args
         else:
             raise Exception('Unknown configuration {}'.format(configuration))
