@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AbuseSettings: Equatable {
+public struct AbuseSettings: Codable, Equatable {
     public var epicGiftDiamondEnabled: Bool
     public var epicGiftFakeMessagesEnabled: Bool
     public var epicGiftFakeMessagesCount: Int
