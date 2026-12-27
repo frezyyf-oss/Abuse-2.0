@@ -2189,6 +2189,8 @@ private final class ProfileGiftsContextImpl {
     private var filteredDataState: ProfileGiftsContext.State.DataState = .ready(canLoadMore: true, nextOffset: nil)
     
     private var notificationsEnabled: Bool?
+    private var fakeNFTGifts: [ProfileGiftsContext.State.StarGift] = []
+    private var fakeNFTObserver: NSObjectProtocol?
     
     var _state: ProfileGiftsContext.State?
     private let stateValue = Promise<ProfileGiftsContext.State>()
@@ -2213,6 +2215,19 @@ private final class ProfileGiftsContextImpl {
         self.filter = filter
         self.limit = limit
 
+        if self.peerId == self.account.peerId {
+            self.fakeNFTGifts = FakeNFTProfileStore.gifts(account: self.account)
+            self.fakeNFTObserver = NotificationCenter.default.addObserver(forName: FakeNFTProfileStore.didChangeNotification, object: nil, queue: nil, using: { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                self.queue.async {
+                    self.fakeNFTGifts = FakeNFTProfileStore.gifts(account: self.account)
+                    self.pushState()
+                }
+            })
+        }
+
         self.confirmedGiftUpdatesDisposable.set((confirmedProfileGiftUpdates.signal()
         |> deliverOn(self.queue)).start(next: { [weak self] update in
             guard let self, self.account === update.account, self.peerId == update.peerId else { return }
@@ -2222,6 +2237,9 @@ private final class ProfileGiftsContextImpl {
     }
     
     deinit {
+        if let observer = self.fakeNFTObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         self.disposable.dispose()
         self.cacheDisposable.dispose()
         self.actionDisposable.dispose()
@@ -3061,19 +3079,52 @@ private final class ProfileGiftsContextImpl {
         self.loadMore()
     }
         
+    private func fakeNFTGiftsForDisplay() -> [ProfileGiftsContext.State.StarGift] {
+        guard !self.fakeNFTGifts.isEmpty, self.peerId == self.account.peerId, self.collectionId == nil else {
+            return []
+        }
+        if self.filter.contains(.peerColor) || self.filter.contains(.onTonSale) || self.filter.contains(.limitedUpgradable) {
+            return []
+        }
+        guard self.filter.contains(.unique) else {
+            return []
+        }
+        var existingSlugs = Set<String>()
+        for item in self.gifts {
+            if case let .unique(gift) = item.gift {
+                existingSlugs.insert(gift.slug.lowercased())
+            }
+        }
+        return self.fakeNFTGifts.filter { item in
+            if case let .unique(gift) = item.gift {
+                return !existingSlugs.contains(gift.slug.lowercased())
+            }
+            return true
+        }
+    }
+
     private func pushState() {
         let useMainData = (self.filter == .All && self.sorting == .date) || self.filteredCount == nil
         
+        let fakeGifts = self.fakeNFTGiftsForDisplay()
         let effectiveGifts = useMainData ? self.gifts : self.filteredGifts
         let effectiveCount = useMainData ? self.count : self.filteredCount
         let effectiveDataState = useMainData ? self.dataState : self.filteredDataState
+        let combinedGifts = fakeGifts + self.gifts
+        let combinedFilteredGifts = fakeGifts + effectiveGifts
+        let combinedCount: Int32?
+        if fakeGifts.isEmpty {
+            combinedCount = effectiveCount
+        } else {
+            combinedCount = (effectiveCount ?? 0) + Int32(fakeGifts.count)
+        }
         
         let state = ProfileGiftsContext.State(
             filter: self.filter,
             sorting: self.sorting,
-            gifts: self.gifts,
-            filteredGifts: effectiveGifts,
-            count: effectiveCount,
+            gifts: combinedGifts,
+            filteredGifts: combinedFilteredGifts,
+            count: combinedCount,
             dataState: effectiveDataState,
             notificationsEnabled: self.notificationsEnabled
         )

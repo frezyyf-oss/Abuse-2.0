@@ -1624,8 +1624,15 @@ public func peerInfoScreenData(
                 var availablePanes = availablePanes
                 if isMyProfile {
                     availablePanes?.insert(.stories, at: 0)
-                    if availablePanes != nil, profileGiftsContext != nil, let cachedData = peerView.cachedData as? CachedUserData {
-                        if let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                    if availablePanes != nil, profileGiftsContext != nil {
+                        var hasGifts = false
+                        if let cachedData = peerView.cachedData as? CachedUserData, let starGiftsCount = cachedData.starGiftsCount, starGiftsCount > 0 {
+                            hasGifts = true
+                        }
+                        if !hasGifts, FakeNFTProfileStore.hasVisibleGifts(account: context.account) {
+                            hasGifts = true
+                        }
+                        if hasGifts, !(availablePanes?.contains(.gifts) ?? false) {
                             availablePanes?.insert(.gifts, at: 1)
                         }
                     }

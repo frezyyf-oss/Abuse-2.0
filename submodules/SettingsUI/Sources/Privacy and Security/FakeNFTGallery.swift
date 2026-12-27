@@ -162,6 +162,7 @@ private struct FakeNFTGallery: View {
 
     private func commit(_ updated: [FakeNFTPreview]) throws {
         try self.collection.write(updated)
+        NotificationCenter.default.post(name: FakeNFTProfileStore.didChangeNotification, object: nil)
         self.items = updated
     }
 

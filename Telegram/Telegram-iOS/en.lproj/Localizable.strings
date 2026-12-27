@@ -17779,7 +17779,7 @@ Error: %8$@";
 "PrivacySettings.AbuseByEahat" = "abuse by @eahat";
 "AbuseSettings.Title" = "abuse by @eahat";
 "AbuseSettings.FakeNFT" = "Fake NFT";
-"FakeNFT.Note" = "Local previews only. These gifts won’t appear on your Telegram profile or change ownership.";
+"FakeNFT.Note" = "Local previews. Showcase gifts appear on your Telegram profile; ownership is not changed.";
 "FakeNFT.Demo" = "DEMO";
 "FakeNFT.Add" = "Add NFT";
 "FakeNFT.Edit" = "Edit preview";

@@ -1059,6 +1059,13 @@ func chatHistoryEntriesForView(
             flags: [.inline],
             placeholder: nil
         )
+        let diamondRange = (text as NSString).range(of: "Diamond")
+        let entities: [MessageTextEntity]
+        if diamondRange.location != NSNotFound {
+            entities = [MessageTextEntity(range: diamondRange.location ..< NSMaxRange(diamondRange), type: .Bold)]
+        } else {
+            entities = []
+        }
         let message = Message(
             stableId: UInt32.max - 60_000,
             stableVersion: max(1, stableVersion),
@@ -1076,7 +1083,7 @@ func chatHistoryEntriesForView(
             forwardInfo: nil,
             author: chatPeer,
             text: text,
-            attributes: [TextEntitiesMessageAttribute(entities: []), replyMarkup],
+            attributes: [TextEntitiesMessageAttribute(entities: entities), replyMarkup],
             media: [],
             peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
             associatedMessages: SimpleDictionary<MessageId, Message>(),
