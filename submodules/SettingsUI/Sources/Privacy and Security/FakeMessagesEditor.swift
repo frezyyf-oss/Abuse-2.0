@@ -172,6 +172,10 @@ private struct FakeMessagesEditorView: View {
         self.save()
     }
 
+    private func reload() {
+        self.messages = AbuseSettingsStore.shared.fakeMessages()
+    }
+
     var body: some View {
         NavigationView {
             List {
@@ -189,8 +193,32 @@ private struct FakeMessagesEditorView: View {
                         self.messages.move(fromOffsets: source, toOffset: destination)
                         self.save()
                     }
+                    .onDelete { offsets in
+                        self.messages.remove(atOffsets: offsets)
+                        self.save()
+                    }
                 } footer: {
                     Text(self.strings.AbuseSettings_FakeMessagesEditorInfo)
+                }
+                Section {
+                    Button {
+                        AbuseSettingsStore.shared.randomizeFakeMessageGifts()
+                        self.reload()
+                    } label: {
+                        Label(self.strings.AbuseSettings_FakeMessagesRandomGifts, systemImage: "dice")
+                    }
+                    Button {
+                        AbuseSettingsStore.shared.addHighPriceGiftMessage()
+                        self.reload()
+                    } label: {
+                        Label(self.strings.AbuseSettings_FakeMessagesAddHighPriceGift, systemImage: "sparkles")
+                    }
+                    Button(role: .destructive) {
+                        AbuseSettingsStore.shared.resetFakeMessages()
+                        self.reload()
+                    } label: {
+                        Label(self.strings.AbuseSettings_FakeMessagesReset, systemImage: "arrow.counterclockwise")
+                    }
                 }
             }
             .environment(\.editMode, .constant(.active))

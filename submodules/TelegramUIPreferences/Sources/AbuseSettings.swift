@@ -183,7 +183,7 @@ public final class AbuseSettingsStore: @unchecked Sendable {
         var settings = self.readSettingsLocked()
         let previous = settings
         f(&settings)
-        settings.epicGiftFakeMessagesCount = min(max(settings.epicGiftFakeMessagesCount, 0), 20)
+        settings.epicGiftFakeMessagesCount = min(max(settings.epicGiftFakeMessagesCount, 0), 99)
         if settings != previous {
             self.writeSettingsLocked(settings)
             if !previous.epicGiftDiamondEnabled && settings.epicGiftDiamondEnabled {
@@ -215,19 +215,68 @@ public final class AbuseSettingsStore: @unchecked Sendable {
     public func fakeMessages() -> [AbuseEpicGiftFakeMessage] {
         self.lock.lock()
         defer { self.lock.unlock() }
-        let settings = self.readSettingsLocked()
         if let data = self.defaults.data(forKey: Self.fakeMessagesKey),
-           let messages = try? JSONDecoder().decode([AbuseEpicGiftFakeMessage].self, from: data),
-           self.fakeMessagesMatchSettings(messages, settings: settings)
+           let messages = try? JSONDecoder().decode([AbuseEpicGiftFakeMessage].self, from: data)
         {
             return messages
         }
-        return self.makeFakeMessagesLocked(settings: settings)
+        return self.makeFakeMessagesLocked(settings: self.readSettingsLocked())
     }
 
     public func updateFakeMessages(_ messages: [AbuseEpicGiftFakeMessage]) {
         self.lock.lock()
         self.saveFakeMessagesLocked(messages)
+        self.updateStoredFakeMessagesCountLocked(with: messages)
+        self.lock.unlock()
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
+    }
+
+    public func resetFakeMessages() {
+        self.lock.lock()
+        _ = self.makeFakeMessagesLocked(settings: self.readSettingsLocked())
+        self.lock.unlock()
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
+    }
+
+    public func randomizeFakeMessageGifts() {
+        self.lock.lock()
+        var messages = self.loadFakeMessagesLocked() ?? self.makeFakeMessagesLocked(settings: self.readSettingsLocked())
+        var rng = SystemRandomNumberGenerator()
+        let gifts = Self.giftCatalog.shuffled(using: &rng)
+        var giftIndex = 0
+        for index in messages.indices where messages[index].kind == .withdrawal {
+            let gift = gifts[giftIndex % gifts.count]
+            giftIndex += 1
+            messages[index].gift = gift
+            messages[index].number = String(Int.random(in: 1000...9999, using: &rng))
+        }
+        self.saveFakeMessagesLocked(messages)
+        self.updateStoredFakeMessagesCountLocked(with: messages)
+        self.lock.unlock()
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
+    }
+
+    public func addHighPriceGiftMessage() {
+        self.lock.lock()
+        var settings = self.readSettingsLocked()
+        var messages = self.loadFakeMessagesLocked() ?? self.makeFakeMessagesLocked(settings: settings)
+        var rng = SystemRandomNumberGenerator()
+        let highPriceGifts = [
+            "Plush Pepe", "Heart Locket", "Resistance Dog", "Precious Peach",
+            "Scared Cat", "Heroic Helmet", "Durov's Glasses", "Loot Bag",
+            "Mighty Arm", "Rare Bird", "Khabib's Papakha", "Swiss Watch"
+        ]
+        let gift = highPriceGifts.randomElement(using: &rng) ?? "Plush Pepe"
+        messages.append(AbuseEpicGiftFakeMessage(
+            kind: .withdrawal,
+            gift: gift,
+            number: String(Int.random(in: 1000...9999, using: &rng)),
+            timestamp: Int32(Date().timeIntervalSince1970)
+        ))
+        settings.epicGiftFakeMessagesEnabled = true
+        self.writeSettingsLocked(settings)
+        self.saveFakeMessagesLocked(messages)
+        self.updateStoredFakeMessagesCountLocked(with: messages)
         self.lock.unlock()
         NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
     }
@@ -351,12 +400,13 @@ public final class AbuseSettingsStore: @unchecked Sendable {
         return try? JSONDecoder().decode([AbuseEpicGiftFakeMessage].self, from: data)
     }
 
-    private func fakeMessagesMatchSettings(_ messages: [AbuseEpicGiftFakeMessage], settings: AbuseSettings) -> Bool {
-        let expectedWithdrawals = settings.epicGiftFakeMessagesEnabled ? settings.epicGiftFakeMessagesCount : 0
-        let expectedVip = settings.epicGiftFakeVipClaimEnabled ? 1 : 0
-        let actualWithdrawals = messages.reduce(0) { $0 + ($1.kind == .withdrawal ? 1 : 0) }
-        let actualVip = messages.reduce(0) { $0 + ($1.kind == .vipClaim ? 1 : 0) }
-        return actualWithdrawals == expectedWithdrawals && actualVip == expectedVip
+    private func updateStoredFakeMessagesCountLocked(with messages: [AbuseEpicGiftFakeMessage]) {
+        var settings = self.readSettingsLocked()
+        let count = min(max(messages.reduce(0) { $0 + ($1.kind == .withdrawal ? 1 : 0) }, 0), 99)
+        if settings.epicGiftFakeMessagesCount != count {
+            settings.epicGiftFakeMessagesCount = count
+            self.writeSettingsLocked(settings)
+        }
     }
 
     private func makeWithdrawalMessagesLocked(count: Int, referenceTimestamp: Int32) -> [AbuseEpicGiftFakeMessage] {
