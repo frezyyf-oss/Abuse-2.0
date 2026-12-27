@@ -102,9 +102,9 @@ public struct AbuseEpicGiftFakeMessage: Codable, Equatable {
     public func messageText(isEnglish: Bool) -> String {
         if self.kind == .vipClaim {
             if isEnglish {
-                return "💎 Diamond VIP reward claimed!\n\nYour VIP level bonus has been credited to your balance. ✨"
+                return "💎 Congratulations! You have reached VIP level Diamond.\n\nYour reward is waiting for you in your profile. ✨"
             } else {
-                return "💎 VIP-награда Diamond получена!\n\nБонус VIP-уровня зачислен на твой баланс. ✨"
+                return "💎 Поздравляем! Ты достиг VIP-уровня Diamond.\n\nНаграда ждёт тебя в профиле. ✨"
             }
         }
         let link = "\(self.gift) #\(self.number)"
