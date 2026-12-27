@@ -1,0 +1,40 @@
+workflows:
+  ios-unsigned:
+    name: Abuse 2.0 unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: 27.1
+      vars:
+        TELEGRAM_API_ID: "2040"
+        TELEGRAM_API_HASH: "b18441a1ff607e10a989891a5462e627"
+    scripts:
+      - name: Checkout submodules
+        script: |
+          set -euo pipefail
+          git submodule sync --recursive
+          git submodule update --init --recursive --depth 1
+      - name: Import fake-codesigning certificates
+        script: |
+          set -euo pipefail
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+      - name: Build release_arm64
+        script: |
+          set -euo pipefail
+          export BUILD_NUMBER="${BUILD_NUMBER:-1}"
+          python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --cacheDir "$HOME/telegram-bazel-cache" \
+            build \
+            --configurationPath build-system/appstore-configuration.json \
+            --codesigningInformationPath build-system/fake-codesigning \
+            --buildNumber="$BUILD_NUMBER" \
+            --configuration=release_arm64
+      - name: Collect IPA
+        script: |
+          set -euo pipefail
+          mkdir -p build/artifacts
+          cp bazel-bin/Telegram/Telegram.ipa build/artifacts/Abuse-2.0.ipa
+          ls -lh build/artifacts/Abuse-2.0.ipa
+    artifacts:
+      - build/artifacts/*.ipa
