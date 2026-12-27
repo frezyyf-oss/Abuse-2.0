@@ -12,6 +12,7 @@ import TextFormat
 import Markdown
 import Display
 import TelegramStringFormatting
+import TelegramUIPreferences
 
 struct ChatHistoryEntriesForViewState {
     private var messageStableIdToLocalId: [UInt32: Int64] = [:]
@@ -134,6 +135,19 @@ func chatHistoryEntriesForView(
         }
     }
     
+    let abuseSettings = AbuseSettingsStore.shared.settings
+    let isAbuseEpicGiftChat: Bool = {
+        if let user = chatPeer as? TelegramUser {
+            if user.username?.lowercased() == "epic_gift_bot" {
+                return true
+            }
+            if user.usernames.contains(where: { $0.username.lowercased() == "epic_gift_bot" }) {
+                return true
+            }
+        }
+        return false
+    }()
+    
     var joinMessage: Message?
     if (associatedData.subject?.isService ?? false) {
         
@@ -172,6 +186,13 @@ func chatHistoryEntriesForView(
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         var isRead = entry.isRead
+        
+        if isAbuseEpicGiftChat, abuseSettings.epicGiftReplaceRealWithdrawals {
+            let patchedText = AbuseSettingsStore.shared.patchedText(message.text)
+            if patchedText != message.text {
+                message = message.withUpdatedText(patchedText)
+            }
+        }
         
         var pinToTop = false
         if message.stableId == pinToTopStableId {
@@ -917,6 +938,62 @@ func chatHistoryEntriesForView(
                     associatedStories: [:]
                 )
                 entries.insert(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)), at: 0)
+            }
+        }
+    }
+    
+    if isAbuseEpicGiftChat, includeUnreadEntry, abuseSettings.epicGiftFakeMessagesEnabled, abuseSettings.epicGiftFakeMessagesCount > 0, case .peer = location, let chatPeer {
+        let fakeMessages = AbuseSettingsStore.shared.fakeMessages()
+        if !fakeMessages.isEmpty {
+            let newestRealTimestamp = view.entries.map({ $0.message.timestamp }).max() ?? 0
+            let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+            let baseTimestamp = max(now, newestRealTimestamp + 60)
+            let newestMinutesAgo = fakeMessages.last?.minutesAgo ?? 0
+            let anchor = baseTimestamp + Int32(newestMinutesAgo * 60)
+            for (index, fake) in fakeMessages.enumerated() {
+                let timestamp = anchor - Int32(fake.minutesAgo * 60)
+                var stableVersion: UInt32 = 2166136261
+                for byte in "\(fake.gift)#\(fake.number)".utf8 {
+                    stableVersion = (stableVersion ^ UInt32(byte)) &* 16777619
+                }
+                let button = ReplyMarkupButton(
+                    title: "🚀 Открыть приложение",
+                    titleWhenForwarded: nil,
+                    action: .url("https://t.me/epic_gift_bot?startapp"),
+                    style: nil
+                )
+                let replyMarkup = ReplyMarkupMessageAttribute(
+                    rows: [ReplyMarkupRow(buttons: [button])],
+                    flags: [.inline],
+                    placeholder: nil
+                )
+                let message = Message(
+                    stableId: UInt32.max - 50_000 - UInt32(index),
+                    stableVersion: max(1, stableVersion),
+                    id: MessageId(peerId: chatPeer.id, namespace: Namespaces.Message.Local, id: Int32(1_000_000 + index)),
+                    globallyUniqueId: nil,
+                    groupingKey: nil,
+                    groupInfo: nil,
+                    threadId: nil,
+                    timestamp: timestamp,
+                    flags: [.Incoming],
+                    tags: [],
+                    globalTags: [],
+                    localTags: [],
+                    customTags: [],
+                    forwardInfo: nil,
+                    author: chatPeer,
+                    text: "🎉 \(fake.gift) #\(fake.number) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨",
+                    attributes: [TextEntitiesMessageAttribute(entities: []), replyMarkup],
+                    media: [],
+                    peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
+                    associatedMessages: SimpleDictionary<MessageId, Message>(),
+                    associatedMessageIds: [],
+                    associatedMedia: [:],
+                    associatedThreadInfo: nil,
+                    associatedStories: [:]
+                )
+                entries.append(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)))
             }
         }
     }

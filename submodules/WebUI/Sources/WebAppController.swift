@@ -271,6 +271,7 @@ public final class WebAppController: ViewController, AttachmentContainable {
         
         private var didTransitionIn = false
         private var dismissed = false
+        private var epicGiftPatchInstalled = false
         
         private var validLayout: (ContainerViewLayout, CGFloat)?
         
@@ -574,6 +575,11 @@ public final class WebAppController: ViewController, AttachmentContainable {
                 self.webView?.bindTrustedOrigin(from: url)
             } else {
                 self.webView?.setupEventProxySource()
+            }
+            if !self.epicGiftPatchInstalled, let controller = self.controller, let script = epicGiftPatchUserScript(botAddress: controller.botAddress, url: url) {
+                self.epicGiftPatchInstalled = true
+                let userScript = WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+                self.webView?.configuration.userContentController.addUserScript(userScript)
             }
             self.webView?.load(URLRequest(url: url))
         }
