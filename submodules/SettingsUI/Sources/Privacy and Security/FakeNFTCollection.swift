@@ -34,8 +34,6 @@ enum FakeNFTSlug {
     }
 }
 
-typealias FakeNFTAttribute = StarGift.UniqueGift.Attribute
-
 struct FakeNFTCatalogEntry: Identifiable {
     let gift: StarGift
     let id: String
@@ -62,59 +60,6 @@ struct FakeNFTCatalogEntry: Identifiable {
     static func entries(_ gifts: [StarGift]) -> [FakeNFTCatalogEntry] {
         var seen = Set<String>()
         return gifts.map(FakeNFTCatalogEntry.init).filter { seen.insert($0.id).inserted }
-    }
-}
-
-extension StarGift.UniqueGift.Attribute {
-    var previewName: String {
-        switch self {
-        case let .model(name, _, _, _), let .pattern(name, _, _), let .backdrop(name, _, _, _, _, _, _):
-            return name
-        case .originalInfo:
-            return ""
-        }
-    }
-}
-
-// Separate from ProfileGiftsContext. Retain the artwork and public identifiers only.
-struct FakeNFTPreview: Codable, Identifiable {
-    let slug: String
-    let giftId: Int64
-    let title: String
-    let number: Int32
-    let syncedAt: Date
-    let original: [FakeNFTAttribute]
-    var overrides: [FakeNFTAttribute] = []
-    var hidden = false
-
-    var id: String { self.slug.lowercased() }
-
-    init(gift: StarGift.UniqueGift, previous: FakeNFTPreview?) {
-        self.slug = gift.slug
-        self.giftId = gift.giftId
-        self.title = gift.title
-        self.number = gift.number
-        self.syncedAt = Date()
-        self.original = gift.attributes.filter { $0.attributeType != .originalInfo }
-        if let previous, previous.id == self.id, previous.giftId == self.giftId {
-            self.hidden = previous.hidden
-            self.overrides = previous.overrides.filter { value in
-                !self.original.contains { $0.attributeType == value.attributeType && $0.previewName == value.previewName }
-            }
-        }
-    }
-
-    func value(_ type: FakeNFTAttribute.AttributeType) -> FakeNFTAttribute? {
-        return self.overrides.first { $0.attributeType == type } ?? self.original.first { $0.attributeType == type }
-    }
-
-    mutating func select(_ value: FakeNFTAttribute) {
-        let type = value.attributeType
-        guard type != .originalInfo else { return }
-        self.overrides.removeAll { $0.attributeType == type }
-        if !self.original.contains(where: { $0.attributeType == type && $0.previewName == value.previewName }) {
-            self.overrides.append(value)
-        }
     }
 }
 

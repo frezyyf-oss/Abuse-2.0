@@ -23,9 +23,27 @@ func profileOrbitGiftsSignal(context: AccountContext, giftsContext: ProfileGifts
     |> map { state, wornId -> [ProfileGiftOrbitsView.Gift] in
         var details: [String: ProfileGiftOrbitsView.Gift] = [:]
         var candidates: [ProfileOrbitGiftCandidate] = []
-        for item in state.gifts {
+        var items = state.gifts
+        if peerId == context.account.peerId {
+            var existingSlugs = Set<String>()
+            for item in items {
+                if case let .unique(gift) = item.gift {
+                    existingSlugs.insert(gift.slug.lowercased())
+                }
+            }
+            for item in FakeNFTProfileStore.gifts(account: context.account) {
+                if case let .unique(gift) = item.gift, existingSlugs.insert(gift.slug.lowercased()).inserted {
+                    items.append(item)
+                }
+            }
+        }
+        var seenOrbitSlugs = Set<String>()
+        for item in items {
             guard case let .unique(gift) = item.gift else {
                 candidates.append(ProfileOrbitGiftCandidate(id: "", isPinned: item.pinnedToTop, uniqueId: nil))
+                continue
+            }
+            guard seenOrbitSlugs.insert(gift.slug.lowercased()).inserted else {
                 continue
             }
             var model: TelegramMediaFile?

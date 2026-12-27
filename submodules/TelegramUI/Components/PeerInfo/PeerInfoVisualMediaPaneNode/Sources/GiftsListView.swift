@@ -197,7 +197,23 @@ final class GiftsListView: UIView {
                 self.starsProducts = stateItems
                 self.pinnedReferences = Array(stateItems.filter { $0.pinnedToTop }.compactMap { $0.reference })
             } else {
-                self.starsProducts = state.filteredGifts
+                var products = state.filteredGifts
+                if self.peerId == self.context.account.peerId, self.profileGifts.collectionId == nil, state.filter.contains(.unique), !state.filter.contains(.peerColor), !state.filter.contains(.onTonSale), !state.filter.contains(.limitedUpgradable) {
+                    var existingSlugs = Set<String>()
+                    for item in products {
+                        if case let .unique(gift) = item.gift {
+                            existingSlugs.insert(gift.slug.lowercased())
+                        }
+                    }
+                    let missing = FakeNFTProfileStore.gifts(account: self.context.account).filter { item in
+                        if case let .unique(gift) = item.gift {
+                            return existingSlugs.insert(gift.slug.lowercased()).inserted
+                        }
+                        return true
+                    }
+                    products = missing + products
+                }
+                self.starsProducts = products
                 self.pinnedReferences = Array(state.gifts.filter { $0.pinnedToTop }.compactMap { $0.reference })
             }
             

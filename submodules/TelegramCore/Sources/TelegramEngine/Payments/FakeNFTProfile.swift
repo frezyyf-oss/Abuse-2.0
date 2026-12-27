@@ -1,18 +1,61 @@
 import Foundation
 
+public typealias FakeNFTAttribute = StarGift.UniqueGift.Attribute
+
+public extension StarGift.UniqueGift.Attribute {
+    var previewName: String {
+        switch self {
+        case let .model(name, _, _, _), let .pattern(name, _, _), let .backdrop(name, _, _, _, _, _, _):
+            return name
+        case .originalInfo:
+            return ""
+        }
+    }
+}
+
+public struct FakeNFTPreview: Codable, Identifiable {
+    public let slug: String
+    public let giftId: Int64
+    public let title: String
+    public let number: Int32
+    public let syncedAt: Date
+    public let original: [FakeNFTAttribute]
+    public var overrides: [FakeNFTAttribute] = []
+    public var hidden = false
+
+    public var id: String { self.slug.lowercased() }
+
+    public init(gift: StarGift.UniqueGift, previous: FakeNFTPreview?) {
+        self.slug = gift.slug
+        self.giftId = gift.giftId
+        self.title = gift.title
+        self.number = gift.number
+        self.syncedAt = Date()
+        self.original = gift.attributes.filter { $0.attributeType != .originalInfo }
+        if let previous, previous.id == self.id, previous.giftId == self.giftId {
+            self.hidden = previous.hidden
+            self.overrides = previous.overrides.filter { value in
+                !self.original.contains { $0.attributeType == value.attributeType && $0.previewName == value.previewName }
+            }
+        }
+    }
+
+    public func value(_ type: FakeNFTAttribute.AttributeType) -> FakeNFTAttribute? {
+        return self.overrides.first { $0.attributeType == type } ?? self.original.first { $0.attributeType == type }
+    }
+
+    public mutating func select(_ value: FakeNFTAttribute) {
+        let type = value.attributeType
+        guard type != .originalInfo else { return }
+        self.overrides.removeAll { $0.attributeType == type }
+        if !self.original.contains(where: { $0.attributeType == type && $0.previewName == value.previewName }) {
+            self.overrides.append(value)
+        }
+    }
+}
+
 public enum FakeNFTProfileStore {
     public static let didChangeNotification = Notification.Name("FakeNFTProfileStoreDidChange")
-
-    private struct Entry: Decodable {
-        let slug: String
-        let giftId: Int64
-        let title: String
-        let number: Int32
-        let syncedAt: Date?
-        let original: [StarGift.UniqueGift.Attribute]
-        let overrides: [StarGift.UniqueGift.Attribute]?
-        let hidden: Bool?
-    }
 
     private static func fileURL(account: Account) -> URL {
         return URL(fileURLWithPath: account.basePath).appendingPathComponent("fake-nft-v1.json")
@@ -22,18 +65,18 @@ public enum FakeNFTProfileStore {
         return !self.gifts(account: account).isEmpty
     }
 
-    static func gifts(account: Account) -> [ProfileGiftsContext.State.StarGift] {
+    public static func gifts(account: Account) -> [ProfileGiftsContext.State.StarGift] {
         let url = self.fileURL(account: account)
         guard let data = try? Data(contentsOf: url) else {
             return []
         }
-        guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else {
+        guard let entries = try? JSONDecoder().decode([FakeNFTPreview].self, from: data) else {
             return []
         }
         var seen = Set<String>()
         var result: [ProfileGiftsContext.State.StarGift] = []
         for entry in entries {
-            guard entry.hidden != true else {
+            guard !entry.hidden else {
                 continue
             }
             let slugKey = entry.slug.lowercased()
@@ -41,11 +84,9 @@ public enum FakeNFTProfileStore {
                 continue
             }
             var attributes = entry.original
-            if let overrides = entry.overrides {
-                for override in overrides {
-                    attributes.removeAll { $0.attributeType == override.attributeType }
-                    attributes.append(override)
-                }
+            for override in entry.overrides {
+                attributes.removeAll { $0.attributeType == override.attributeType }
+                attributes.append(override)
             }
             let uniqueGift = StarGift.UniqueGift(
                 id: self.stableId(slug: entry.slug, number: entry.number),
@@ -72,12 +113,7 @@ public enum FakeNFTProfileStore {
                 feeBps: nil,
                 craftChancePermille: nil
             )
-            let timestamp: Int32
-            if let syncedAt = entry.syncedAt {
-                timestamp = Int32(max(0.0, min(Double(Int32.max), syncedAt.timeIntervalSince1970)))
-            } else {
-                timestamp = 0
-            }
+            let timestamp = Int32(max(0.0, min(Double(Int32.max), entry.syncedAt.timeIntervalSince1970)))
             result.append(ProfileGiftsContext.State.StarGift(
                 gift: .unique(uniqueGift),
                 reference: .slug(slug: entry.slug),
