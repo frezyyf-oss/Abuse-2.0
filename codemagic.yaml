@@ -18,6 +18,10 @@ workflows:
         script: |
           set -euo pipefail
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+      - name: Install Metal Toolchain
+        script: |
+          set -euo pipefail
+          xcodebuild -downloadComponent MetalToolchain
       - name: Build release_arm64
         script: |
           set -euo pipefail
