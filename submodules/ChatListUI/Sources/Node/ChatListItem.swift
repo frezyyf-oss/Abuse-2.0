@@ -5,6 +5,7 @@ import Display
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences
 import ItemListUI
 import PresentationDataUtils
 import AvatarNode
@@ -29,6 +30,16 @@ import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import ShimmerEffect
 import GlassBackgroundComponent
+
+private func isAbuseEpicGiftChatPeer(_ peer: EnginePeer?) -> Bool {
+    guard let peer, case let .user(user) = peer else {
+        return false
+    }
+    if user.username?.lowercased() == "epic_gift_bot" {
+        return true
+    }
+    return user.usernames.contains(where: { $0.username.lowercased() == "epic_gift_bot" })
+}
 
 public enum ChatListItemContent {
     public final class ThreadInfo: Equatable {
@@ -2913,6 +2924,33 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 case let .chat(itemPeer):
                     var (peer, initialHideAuthor, messageText, messageEntities, spoilers, customEmojiRanges, richTextPreview) = chatListItemStrings(strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, contentSettings: item.context.currentContentSettings.with { $0 }, messages: messages, chatPeer: itemPeer, accountPeerId: item.context.account.peerId, enableMediaEmoji: !enableChatListPhotos, isPeerGroup: isPeerGroup)
                     
+                    if isAbuseEpicGiftChatPeer(itemPeer.chatMainPeer), let latestFake = AbuseSettingsStore.shared.fakeMessages().last {
+                        let isEnglish = AbuseSettingsStore.shared.settings.epicGiftMessageLanguage == .english
+                        messageText = latestFake.messageText(isEnglish: isEnglish)
+                        var entities: [MessageTextEntity] = []
+                        if let linkText = latestFake.linkText {
+                            let linkRange = (messageText as NSString).range(of: linkText)
+                            if linkRange.location != NSNotFound {
+                                entities.append(MessageTextEntity(
+                                    range: linkRange.location ..< NSMaxRange(linkRange),
+                                    type: .TextUrl(url: AbuseSettingsStore.nftURL(gift: latestFake.gift, number: latestFake.number))
+                                ))
+                            }
+                        } else if latestFake.isVipClaim {
+                            let diamondRange = (messageText as NSString).range(of: "Diamond")
+                            if diamondRange.location != NSNotFound {
+                                entities.append(MessageTextEntity(
+                                    range: diamondRange.location ..< NSMaxRange(diamondRange),
+                                    type: .Bold
+                                ))
+                            }
+                        }
+                        messageEntities = entities
+                        spoilers = nil
+                        customEmojiRanges = nil
+                        richTextPreview = nil
+                    }
+
                     if case let .psa(_, maybePsaText) = promoInfo, let psaText = maybePsaText {
                         initialHideAuthor = true
                         messageText = psaText
@@ -3729,13 +3767,17 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             } else if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.hideDate {
                 dateText = " "
             } else if let topIndex {
-                var t = Int(topIndex.timestamp)
+                var timestampValue = topIndex.timestamp
+                if case let .chat(itemPeer) = contentPeer, isAbuseEpicGiftChatPeer(itemPeer.chatMainPeer), let latestFake = AbuseSettingsStore.shared.fakeMessages().last {
+                    timestampValue = latestFake.timestamp
+                }
+                var t = Int(timestampValue)
                 var timeinfo = tm()
                 localtime_r(&t, &timeinfo)
                 
                 let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
                 
-                dateText = stringForRelativeTimestamp(strings: item.presentationData.strings, relativeTimestamp: topIndex.timestamp, relativeTo: timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
+                dateText = stringForRelativeTimestamp(strings: item.presentationData.strings, relativeTimestamp: timestampValue, relativeTo: timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
             } else {
                 dateText = ""
             }
