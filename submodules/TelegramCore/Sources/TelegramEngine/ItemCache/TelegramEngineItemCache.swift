@@ -8,6 +8,22 @@ public extension TelegramEngine {
     final class ItemCache {
         private let account: Account
 
+        public var readRemovedMessages: Signal<Bool, NoError> {
+            let key = PostboxViewKey.cachedItem(RemovedMessageHistory.settingsId)
+            return self.account.postbox.combinedView(keys: [key])
+            |> map { views -> Bool in
+                return (views.views[key] as? CachedItemView)?.value?.get(RemovedMessageHistory.Index.self) != nil
+            }
+            |> distinctUntilChanged
+        }
+
+        public func setReadRemovedMessages(_ enabled: Bool) -> Signal<Never, NoError> {
+            return self.account.postbox.transaction { transaction -> Void in
+                RemovedMessageHistory.setEnabled(enabled, transaction: transaction)
+            }
+            |> ignoreValues
+        }
+
         init(account: Account) {
             self.account = account
         }

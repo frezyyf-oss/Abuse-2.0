@@ -282,6 +282,11 @@ func _internal_deleteReaction(account: Account, messageId: MessageId, authorId: 
 }
 
 func _internal_clearHistory(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, threadId: Int64?, namespaces: MessageIdNamespaces) {
+    if namespaces.contains(Namespaces.Message.Cloud) {
+        RemovedMessageHistory.remove(transaction: transaction, peerId: peerId) {
+            threadId == nil || $0.threadId == threadId
+        }
+    }
     if peerId.namespace == Namespaces.Peer.SecretChat {
         var resourceIds: [MediaResourceId] = []
         transaction.withAllMessages(peerId: peerId, { message in
@@ -297,6 +302,11 @@ func _internal_clearHistory(transaction: Transaction, mediaBox: MediaBox, peerId
 }
 
 func _internal_clearHistoryInRange(transaction: Transaction, mediaBox: MediaBox, peerId: PeerId, threadId: Int64?, minTimestamp: Int32, maxTimestamp: Int32, namespaces: MessageIdNamespaces) {
+    if namespaces.contains(Namespaces.Message.Cloud) {
+        RemovedMessageHistory.remove(transaction: transaction, peerId: peerId) {
+            (threadId == nil || $0.threadId == threadId) && $0.index.timestamp >= minTimestamp && $0.index.timestamp <= maxTimestamp
+        }
+    }
     if peerId.namespace == Namespaces.Peer.SecretChat {
         var resourceIds: [MediaResourceId] = []
         transaction.withAllMessages(peerId: peerId, { message in

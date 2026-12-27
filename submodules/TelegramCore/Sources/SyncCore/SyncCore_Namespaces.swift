@@ -137,6 +137,7 @@ public struct Namespaces {
         public static let cachedPeerStoryListHeads: Int8 = 27
         public static let displayedStoryNotifications: Int8 = 28
         public static let storySendAsPeerIds: Int8 = 29
+        public static let removedMessages: Int8 = 30
         public static let cachedChannelBoosts: Int8 = 31
         public static let displayedMessageNotifications: Int8 = 32
         public static let recommendedChannels: Int8 = 33
@@ -220,6 +221,8 @@ public extension LocalMessageTags {
     static let OutgoingDeliveredToServer = LocalMessageTags(rawValue: 1 << 1)
     /// A sent message's sending copy kept for its Cloud id (`DeferredCloudIdMessageAttribute`).
     static let DeferredCloudId = LocalMessageTags(rawValue: 1 << 2)
+    /// Only on a local copy rendered in the chat view, never stored in cloud history.
+    static let removedCopy = LocalMessageTags(rawValue: 1 << 3)
 }
 
 public extension PendingMessageActionType {

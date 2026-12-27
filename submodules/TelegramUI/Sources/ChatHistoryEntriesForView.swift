@@ -182,27 +182,38 @@ func chatHistoryEntriesForView(
         }
     }
     
+    var historyEntries = view.entries
+    if includeEmptyEntry, !isMusicPlaylist, let chatPeer, chatPeer.id == location.peerId {
+        switch subject {
+        case nil, .message?:
+            historyEntries = RemovedMessageHistory.mergedEntries(view: view, peer: chatPeer, threadId: location.threadId)
+        default:
+            break
+        }
+    }
+
     var count = 0
-    loop: for entry in view.entries {
+    loop: for entry in historyEntries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         var isRead = entry.isRead
         
-        if isAbuseEpicGiftChat, abuseSettings.epicGiftReplaceRealWithdrawals {
+        if isAbuseEpicGiftChat, abuseSettings.epicGiftReplaceRealWithdrawals, !message.localTags.contains(.removedCopy) {
             let patched = AbuseSettingsStore.shared.patchedTextAndURL(message.text)
             if patched.text != message.text {
                 message = message.withUpdatedText(patched.text)
-                if let url = patched.url, let attributeIndex = message.attributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }) {
-                    var attributes = message.attributes
-                    let textAttribute = attributes[attributeIndex] as! TextEntitiesMessageAttribute
-                    let entities = textAttribute.entities.map { entity -> MessageTextEntity in
-                        if case let .TextUrl(existingURL) = entity.type, existingURL.contains("/nft/") {
-                            return MessageTextEntity(range: entity.range, type: .TextUrl(url: url))
-                        }
-                        return entity
+                var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
+                if let url = patched.url, let linkText = patched.linkText {
+                    let linkRange = (patched.text as NSString).range(of: linkText)
+                    if linkRange.location != NSNotFound {
+                        attributes.append(TextEntitiesMessageAttribute(entities: [
+                            MessageTextEntity(
+                                range: linkRange.location ..< NSMaxRange(linkRange),
+                                type: .TextUrl(url: url)
+                            )
+                        ]))
                     }
-                    attributes[attributeIndex] = TextEntitiesMessageAttribute(entities: entities)
-                    message = message.withUpdatedAttributes(attributes)
                 }
+                message = message.withUpdatedAttributes(attributes)
             }
         }
         
@@ -735,7 +746,7 @@ func chatHistoryEntriesForView(
             } else {
                 var isEmpty = true
                 if entries.count <= 3 {
-                    loop: for entry in view.entries {
+                    loop: for entry in historyEntries {
                         var isEmptyMedia = false
                         var isPeerJoined = false
                         for media in entry.message.media {
@@ -1023,6 +1034,58 @@ func chatHistoryEntriesForView(
                 entries.append(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)))
             }
         }
+    }
+    
+    if isAbuseEpicGiftChat, includeUnreadEntry, abuseSettings.epicGiftFakeVipClaimEnabled, case .peer = location, let chatPeer {
+        let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+        let newestRealTimestamp = view.entries.map({ $0.message.timestamp }).max() ?? 0
+        let timestamp = max(now, newestRealTimestamp + 60)
+        let isEnglish = abuseSettings.epicGiftMessageLanguage == .english
+        let text = isEnglish
+            ? "💎 Diamond VIP reward claimed!\n\nYour VIP level bonus has been credited to your balance. ✨"
+            : "💎 VIP-награда Diamond получена!\n\nБонус VIP-уровня зачислен на твой баланс. ✨"
+        var stableVersion: UInt32 = 2166136261
+        for byte in "vipclaim#Diamond#\(abuseSettings.epicGiftMessageLanguage.rawValue)".utf8 {
+            stableVersion = (stableVersion ^ UInt32(byte)) &* 16777619
+        }
+        let button = ReplyMarkupButton(
+            title: isEnglish ? "🚀 Open App" : "🚀 Открыть приложение",
+            titleWhenForwarded: nil,
+            action: .openWebView(url: "", simple: true),
+            style: nil
+        )
+        let replyMarkup = ReplyMarkupMessageAttribute(
+            rows: [ReplyMarkupRow(buttons: [button])],
+            flags: [.inline],
+            placeholder: nil
+        )
+        let message = Message(
+            stableId: UInt32.max - 60_000,
+            stableVersion: max(1, stableVersion),
+            id: MessageId(peerId: chatPeer.id, namespace: Namespaces.Message.Local, id: Int32(1_000_100)),
+            globallyUniqueId: nil,
+            groupingKey: nil,
+            groupInfo: nil,
+            threadId: nil,
+            timestamp: timestamp,
+            flags: [.Incoming],
+            tags: [],
+            globalTags: [],
+            localTags: [],
+            customTags: [],
+            forwardInfo: nil,
+            author: chatPeer,
+            text: text,
+            attributes: [TextEntitiesMessageAttribute(entities: []), replyMarkup],
+            media: [],
+            peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
+            associatedMessages: SimpleDictionary<MessageId, Message>(),
+            associatedMessageIds: [],
+            associatedMedia: [:],
+            associatedThreadInfo: nil,
+            associatedStories: [:]
+        )
+        entries.append(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)))
     }
     
     if isMusicPlaylist && entries.count == 1 {

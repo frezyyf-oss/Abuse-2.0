@@ -1762,6 +1762,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
         
         var additionalData: [AdditionalMessageHistoryViewData] = []
+        if case .default = source, mode == .bubbles, tag == nil, let peerId = self.chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat {
+            additionalData.append(.cacheEntry(RemovedMessageHistory.entryId(peerId)))
+        }
         if case let .peer(peerId) = self.chatLocation {
             additionalData.append(.cachedPeerData(peerId))
             additionalData.append(.cachedPeerDataMessages(peerId))
@@ -1783,8 +1786,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             additionalData.append(.peerNotificationSettings(replyThreadMessage.peerId))
             if replyThreadMessage.peerId.namespace == Namespaces.Peer.CloudChannel {
                 additionalData.append(.cacheEntry(cachedChannelAdminRanksEntryId(peerId: replyThreadMessage.peerId)))
-                additionalData.append(.peer(replyThreadMessage.peerId))
             }
+            additionalData.append(.peer(replyThreadMessage.peerId))
             
             additionalData.append(.message(replyThreadMessage.effectiveTopId))
         }

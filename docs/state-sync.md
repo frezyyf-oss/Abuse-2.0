@@ -26,6 +26,15 @@ C1-C9 and D1-D5 as TASK ids (`followups.md` cites them as "follow-up plan C1"), 
 are the follow-up plan's owner decisions; those are not the audit's issue ids. The fixes plan's ids (C2, C3, C11, ...)
 are the audit's.
 
+## Local display of removed messages
+
+When enabled for an account, replay of explicit global or peer deletions and confirmed missing messages calls
+`RemovedMessageHistory.capture` before the normal deletion in the same transaction. Only locally available
+incoming cloud text and captions qualify. Secret chats, protected, restricted and timed content are excluded.
+The item cache holds up to 100 entries per chat in 128 chats. Only ordinary chat views merge these read-only
+copies into the visible window. The actual history, unread counts, deletion events and recovery still use the
+server result. Clearing local history removes matching copies. Switching off removes the indexed entries.
+
 ## File layout
 
 `Sources/State/` (state sync's files only):

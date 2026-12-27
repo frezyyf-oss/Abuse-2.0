@@ -67,7 +67,20 @@ func _internal_deleteMessagesInteractively(account: Account, messageIds: [Messag
     }
 }
     
-func deleteMessagesInteractively(transaction: Transaction, stateManager: AccountStateManager?, postbox: Postbox, messageIds initialMessageIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false, removeIfPossiblyDelivered: Bool) {
+func deleteMessagesInteractively(transaction: Transaction, stateManager: AccountStateManager?, postbox: Postbox, messageIds requestedIds: [MessageId], type: InteractiveMessagesDeletionType, deleteAllInGroup: Bool = false, removeIfPossiblyDelivered: Bool) {
+    let requested = Set(requestedIds)
+    var localOnly = Set<MessageId>()
+    for peerId in Set(requestedIds.map(\.peerId)) {
+        RemovedMessageHistory.remove(transaction: transaction, peerId: peerId) { snapshot in
+            guard requested.contains(snapshot.index.id) else { return false }
+            if !transaction.messageExists(id: snapshot.index.id) {
+                localOnly.insert(snapshot.index.id)
+            }
+            return true
+        }
+    }
+    let initialMessageIds = requestedIds.filter { !localOnly.contains($0) }
+    guard !initialMessageIds.isEmpty else { return }
     var messageIds: [MessageAndThreadId] = []
     if deleteAllInGroup {
         var tempIds: [MessageId] = initialMessageIds

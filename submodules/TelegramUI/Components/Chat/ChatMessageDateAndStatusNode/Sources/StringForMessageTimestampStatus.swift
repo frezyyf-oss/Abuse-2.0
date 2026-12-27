@@ -258,5 +258,8 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if message.localTags.contains(.removedCopy) {
+        return "🗑️ \(dateText)"
+    }
     return dateText
 }
