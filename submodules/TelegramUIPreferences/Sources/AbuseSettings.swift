@@ -194,17 +194,21 @@ public final class AbuseSettingsStore: @unchecked Sendable {
     }
 
     public func patchedText(_ text: String) -> String {
+        return self.patchedTextAndURL(text).text
+    }
+
+    public func patchedTextAndURL(_ text: String) -> (text: String, url: String?) {
         guard text.hasPrefix("🎉 "), text.contains("успешно выведен") || text.contains("has been withdrawn") else {
-            return text
+            return (text, nil)
         }
         self.lock.lock()
         defer { self.lock.unlock() }
         guard self.readSettingsLocked().epicGiftReplaceRealWithdrawals else {
-            return text
+            return (text, nil)
         }
         let source = text as NSString
         guard let match = Self.withdrawalPattern.firstMatch(in: text, range: NSRange(location: 0, length: source.length)) else {
-            return text
+            return (text, nil)
         }
         let giftRange = match.range(at: 1)
         let numberRange = match.range(at: 2)
@@ -217,7 +221,7 @@ public final class AbuseSettingsStore: @unchecked Sendable {
             replacement = existing
         } else {
             guard let rolled = Self.makeReplacement(gift: originalGift, number: originalNumber, used: Set(mapping.values)) else {
-                return text
+                return (text, nil)
             }
             mapping[key] = rolled
             self.saveMappingLocked(mapping)
@@ -225,11 +229,26 @@ public final class AbuseSettingsStore: @unchecked Sendable {
         }
         let range = NSRange(location: giftRange.location, length: NSMaxRange(numberRange) - giftRange.location)
         guard (replacement as NSString).length == range.length else {
-            return text
+            return (text, nil)
         }
         let replaced = NSMutableString(string: text)
         replaced.replaceCharacters(in: range, with: replacement)
-        return String(replaced)
+        let parts = replacement.components(separatedBy: " #")
+        let url: String?
+        if parts.count == 2 {
+            url = Self.nftURL(gift: parts[0], number: parts[1])
+        } else {
+            url = nil
+        }
+        return (String(replaced), url)
+    }
+
+    public static func nftURL(gift: String, number: String) -> String {
+        let slug = gift
+            .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: " ", with: "")
+        return "https://t.me/nft/\(slug)-\(number)"
     }
 
     private func readSettingsLocked() -> AbuseSettings {

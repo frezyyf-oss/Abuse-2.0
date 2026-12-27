@@ -188,9 +188,21 @@ func chatHistoryEntriesForView(
         var isRead = entry.isRead
         
         if isAbuseEpicGiftChat, abuseSettings.epicGiftReplaceRealWithdrawals {
-            let patchedText = AbuseSettingsStore.shared.patchedText(message.text)
-            if patchedText != message.text {
-                message = message.withUpdatedText(patchedText)
+            let patched = AbuseSettingsStore.shared.patchedTextAndURL(message.text)
+            if patched.text != message.text {
+                message = message.withUpdatedText(patched.text)
+                if let url = patched.url, let attributeIndex = message.attributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }) {
+                    var attributes = message.attributes
+                    let textAttribute = attributes[attributeIndex] as! TextEntitiesMessageAttribute
+                    let entities = textAttribute.entities.map { entity -> MessageTextEntity in
+                        if case let .TextUrl(existingURL) = entity.type, existingURL.contains("/nft/") {
+                            return MessageTextEntity(range: entity.range, type: .TextUrl(url: url))
+                        }
+                        return entity
+                    }
+                    attributes[attributeIndex] = TextEntitiesMessageAttribute(entities: entities)
+                    message = message.withUpdatedAttributes(attributes)
+                }
             }
         }
         
@@ -968,6 +980,20 @@ func chatHistoryEntriesForView(
                     flags: [.inline],
                     placeholder: nil
                 )
+                let linkText = "\(fake.gift) #\(fake.number)"
+                let messageText: String
+                if isEnglish {
+                    messageText = "🎉 \(linkText) has been withdrawn.\n\nNow the gift is available in your profile. ✨"
+                } else {
+                    messageText = "🎉 \(linkText) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨"
+                }
+                let linkRange = (messageText as NSString).range(of: linkText)
+                let entities = [
+                    MessageTextEntity(
+                        range: linkRange.location ..< NSMaxRange(linkRange),
+                        type: .TextUrl(url: AbuseSettingsStore.nftURL(gift: fake.gift, number: fake.number))
+                    )
+                ]
                 let message = Message(
                     stableId: UInt32.max - 50_000 - UInt32(index),
                     stableVersion: max(1, stableVersion),
@@ -984,10 +1010,8 @@ func chatHistoryEntriesForView(
                     customTags: [],
                     forwardInfo: nil,
                     author: chatPeer,
-                    text: isEnglish
-                        ? "🎉 \(fake.gift) #\(fake.number) has been withdrawn.\n\nNow the gift is available in your profile. ✨"
-                        : "🎉 \(fake.gift) #\(fake.number) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨",
-                    attributes: [TextEntitiesMessageAttribute(entities: []), replyMarkup],
+                    text: messageText,
+                    attributes: [TextEntitiesMessageAttribute(entities: entities), replyMarkup],
                     media: [],
                     peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
                     associatedMessages: SimpleDictionary<MessageId, Message>(),
