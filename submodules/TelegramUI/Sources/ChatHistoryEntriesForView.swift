@@ -965,23 +965,17 @@ func chatHistoryEntriesForView(
         }
     }
     
-    if isAbuseEpicGiftChat, includeUnreadEntry, abuseSettings.epicGiftFakeMessagesEnabled, abuseSettings.epicGiftFakeMessagesCount > 0, case .peer = location, let chatPeer {
+    if isAbuseEpicGiftChat, includeUnreadEntry, case .peer = location, let chatPeer {
         let fakeMessages = AbuseSettingsStore.shared.fakeMessages()
         if !fakeMessages.isEmpty {
-            let newestRealTimestamp = view.entries.map({ $0.message.timestamp }).max() ?? 0
-            let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-            let baseTimestamp = max(now, newestRealTimestamp + 60)
-            let newestMinutesAgo = fakeMessages.last?.minutesAgo ?? 0
-            let anchor = baseTimestamp + Int32(newestMinutesAgo * 60)
             let isEnglish = abuseSettings.epicGiftMessageLanguage == .english
             for (index, fake) in fakeMessages.enumerated() {
-                let timestamp = anchor - Int32(fake.minutesAgo * 60)
                 var stableVersion: UInt32 = 2166136261
-                for byte in "\(fake.gift)#\(fake.number)#\(abuseSettings.epicGiftMessageLanguage.rawValue)".utf8 {
+                for byte in "\(fake.kind.rawValue)#\(fake.gift)#\(fake.number)#\(fake.timestamp)#\(abuseSettings.epicGiftMessageLanguage.rawValue)".utf8 {
                     stableVersion = (stableVersion ^ UInt32(byte)) &* 16777619
                 }
                 let button = ReplyMarkupButton(
-                    title: isEnglish ? "🚀 Open App" : "🚀 Открыть приложение",
+                    title: fake.buttonTitle(isEnglish: isEnglish),
                     titleWhenForwarded: nil,
                     action: .openWebView(url: "", simple: true),
                     style: nil
@@ -991,20 +985,25 @@ func chatHistoryEntriesForView(
                     flags: [.inline],
                     placeholder: nil
                 )
-                let linkText = "\(fake.gift) #\(fake.number)"
-                let messageText: String
-                if isEnglish {
-                    messageText = "🎉 \(linkText) has been withdrawn.\n\nNow the gift is available in your profile. ✨"
-                } else {
-                    messageText = "🎉 \(linkText) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨"
+                let messageText = fake.messageText(isEnglish: isEnglish)
+                var entities: [MessageTextEntity] = []
+                if let linkText = fake.linkText {
+                    let linkRange = (messageText as NSString).range(of: linkText)
+                    if linkRange.location != NSNotFound {
+                        entities.append(MessageTextEntity(
+                            range: linkRange.location ..< NSMaxRange(linkRange),
+                            type: .TextUrl(url: AbuseSettingsStore.nftURL(gift: fake.gift, number: fake.number))
+                        ))
+                    }
+                } else if fake.isVipClaim {
+                    let diamondRange = (messageText as NSString).range(of: "Diamond")
+                    if diamondRange.location != NSNotFound {
+                        entities.append(MessageTextEntity(
+                            range: diamondRange.location ..< NSMaxRange(diamondRange),
+                            type: .Bold
+                        ))
+                    }
                 }
-                let linkRange = (messageText as NSString).range(of: linkText)
-                let entities = [
-                    MessageTextEntity(
-                        range: linkRange.location ..< NSMaxRange(linkRange),
-                        type: .TextUrl(url: AbuseSettingsStore.nftURL(gift: fake.gift, number: fake.number))
-                    )
-                ]
                 let message = Message(
                     stableId: UInt32.max - 50_000 - UInt32(index),
                     stableVersion: max(1, stableVersion),
@@ -1013,7 +1012,7 @@ func chatHistoryEntriesForView(
                     groupingKey: nil,
                     groupInfo: nil,
                     threadId: nil,
-                    timestamp: timestamp,
+                    timestamp: fake.timestamp,
                     flags: [.Incoming],
                     tags: [],
                     globalTags: [],
@@ -1034,65 +1033,6 @@ func chatHistoryEntriesForView(
                 entries.append(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)))
             }
         }
-    }
-    
-    if isAbuseEpicGiftChat, includeUnreadEntry, abuseSettings.epicGiftFakeVipClaimEnabled, case .peer = location, let chatPeer {
-        let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-        let newestRealTimestamp = view.entries.map({ $0.message.timestamp }).max() ?? 0
-        let timestamp = max(now, newestRealTimestamp + 60)
-        let isEnglish = abuseSettings.epicGiftMessageLanguage == .english
-        let text = isEnglish
-            ? "💎 Diamond VIP reward claimed!\n\nYour VIP level bonus has been credited to your balance. ✨"
-            : "💎 VIP-награда Diamond получена!\n\nБонус VIP-уровня зачислен на твой баланс. ✨"
-        var stableVersion: UInt32 = 2166136261
-        for byte in "vipclaim#Diamond#\(abuseSettings.epicGiftMessageLanguage.rawValue)".utf8 {
-            stableVersion = (stableVersion ^ UInt32(byte)) &* 16777619
-        }
-        let button = ReplyMarkupButton(
-            title: isEnglish ? "🚀 Open App" : "🚀 Открыть приложение",
-            titleWhenForwarded: nil,
-            action: .openWebView(url: "", simple: true),
-            style: nil
-        )
-        let replyMarkup = ReplyMarkupMessageAttribute(
-            rows: [ReplyMarkupRow(buttons: [button])],
-            flags: [.inline],
-            placeholder: nil
-        )
-        let diamondRange = (text as NSString).range(of: "Diamond")
-        let entities: [MessageTextEntity]
-        if diamondRange.location != NSNotFound {
-            entities = [MessageTextEntity(range: diamondRange.location ..< NSMaxRange(diamondRange), type: .Bold)]
-        } else {
-            entities = []
-        }
-        let message = Message(
-            stableId: UInt32.max - 60_000,
-            stableVersion: max(1, stableVersion),
-            id: MessageId(peerId: chatPeer.id, namespace: Namespaces.Message.Local, id: Int32(1_000_100)),
-            globallyUniqueId: nil,
-            groupingKey: nil,
-            groupInfo: nil,
-            threadId: nil,
-            timestamp: timestamp,
-            flags: [.Incoming],
-            tags: [],
-            globalTags: [],
-            localTags: [],
-            customTags: [],
-            forwardInfo: nil,
-            author: chatPeer,
-            text: text,
-            attributes: [TextEntitiesMessageAttribute(entities: entities), replyMarkup],
-            media: [],
-            peers: SimpleDictionary<PeerId, Peer>([chatPeer.id: chatPeer]),
-            associatedMessages: SimpleDictionary<MessageId, Message>(),
-            associatedMessageIds: [],
-            associatedMedia: [:],
-            associatedThreadInfo: nil,
-            associatedStories: [:]
-        )
-        entries.append(.MessageEntry(message, presentationData, false, nil, .none, ChatMessageEntryAttributes(rank: nil, isContact: false, contentTypeHint: .generic, updatingMedia: nil, isPlaying: false, isCentered: false, authorStoryStats: nil, displayContinueThreadFooter: false, pinToTop: false)))
     }
     
     if isMusicPlaylist && entries.count == 1 {

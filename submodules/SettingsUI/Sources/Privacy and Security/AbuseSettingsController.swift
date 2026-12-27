@@ -11,12 +11,14 @@ import AccountContext
 import UndoUI
 
 private final class AbuseSettingsControllerArguments {
+    let openFakeMessages: () -> Void
     let openFakeNFT: () -> Void
     let setReadRemovedMessages: (Bool) -> Void
     let updateSettings: ((inout AbuseSettings) -> Void) -> Void
     let roll: () -> Void
 
-    init(openFakeNFT: @escaping () -> Void, setReadRemovedMessages: @escaping (Bool) -> Void, updateSettings: @escaping ((inout AbuseSettings) -> Void) -> Void, roll: @escaping () -> Void) {
+    init(openFakeMessages: @escaping () -> Void, openFakeNFT: @escaping () -> Void, setReadRemovedMessages: @escaping (Bool) -> Void, updateSettings: @escaping ((inout AbuseSettings) -> Void) -> Void, roll: @escaping () -> Void) {
+        self.openFakeMessages = openFakeMessages
         self.openFakeNFT = openFakeNFT
         self.setReadRemovedMessages = setReadRemovedMessages
         self.updateSettings = updateSettings
@@ -60,6 +62,7 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
     case replaceRealInfo(PresentationTheme, String)
     case fakeVipClaim(PresentationTheme, String, Bool)
     case fakeVipClaimInfo(PresentationTheme, String)
+    case fakeMessagesEditor(PresentationTheme, String)
     case roll(PresentationTheme, String)
     case readRemovedMessages(PresentationTheme, String, Bool)
     case readRemovedMessagesInfo(PresentationTheme, String)
@@ -105,20 +108,22 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
             return 9
         case .fakeVipClaimInfo:
             return 10
-        case .roll:
+        case .fakeMessagesEditor:
             return 11
-        case .readRemovedMessages:
+        case .roll:
             return 12
-        case .readRemovedMessagesInfo:
+        case .readRemovedMessages:
             return 13
-        case .fakeNFT:
+        case .readRemovedMessagesInfo:
             return 14
-        case .languageHeader:
+        case .fakeNFT:
             return 15
-        case .languageRussian:
+        case .languageHeader:
             return 16
-        case .languageEnglish:
+        case .languageRussian:
             return 17
+        case .languageEnglish:
+            return 18
         }
     }
 
@@ -203,6 +208,11 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
                 return true
             }
             return false
+        case let .fakeMessagesEditor(lhsTheme, lhsText):
+            if case let .fakeMessagesEditor(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                return true
+            }
+            return false
         case let .roll(lhsTheme, lhsText):
             if case let .roll(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
                 return true
@@ -284,6 +294,8 @@ private enum AbuseSettingsEntry: ItemListNodeEntry {
             }, tag: AbuseSettingsEntryTag.fakeVipClaim)
         case let .fakeVipClaimInfo(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .fakeMessagesEditor(_, text):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: text, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: arguments.openFakeMessages)
         case let .roll(_, text):
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: text, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.roll()
@@ -324,6 +336,7 @@ private func abuseSettingsControllerEntries(presentationData: PresentationData, 
     entries.append(.replaceRealInfo(presentationData.theme, strings.AbuseSettings_ReplaceRealWithdrawalsInfo))
     entries.append(.fakeVipClaim(presentationData.theme, strings.AbuseSettings_FakeVipClaim, state.settings.epicGiftFakeVipClaimEnabled))
     entries.append(.fakeVipClaimInfo(presentationData.theme, strings.AbuseSettings_FakeVipClaimInfo))
+    entries.append(.fakeMessagesEditor(presentationData.theme, strings.AbuseSettings_FakeMessagesEditor))
     entries.append(.roll(presentationData.theme, strings.AbuseSettings_Roll))
     entries.append(.readRemovedMessages(presentationData.theme, strings.AbuseSettings_ReadRemovedMessages, readRemovedMessages))
     entries.append(.readRemovedMessagesInfo(presentationData.theme, strings.AbuseSettings_ReadRemovedMessagesInfo))
@@ -344,7 +357,9 @@ public func abuseSettingsController(context: AccountContext) -> ViewController {
 
     var presentControllerImpl: ((ViewController) -> Void)?
 
-    let arguments = AbuseSettingsControllerArguments(openFakeNFT: {
+    let arguments = AbuseSettingsControllerArguments(openFakeMessages: {
+        presentFakeMessagesEditor(context: context)
+    }, openFakeNFT: {
         presentFakeNFTGallery(context: context)
     }, setReadRemovedMessages: { enabled in
         let _ = context.engine.itemCache.setReadRemovedMessages(enabled).startStandalone()

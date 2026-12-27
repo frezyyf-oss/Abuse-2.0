@@ -70,15 +70,53 @@ public struct AbuseEpicGiftDiamondStatus: Codable, Equatable {
     }
 }
 
+public enum AbuseEpicGiftFakeMessageKind: String, Codable, Equatable {
+    case withdrawal
+    case vipClaim
+}
+
 public struct AbuseEpicGiftFakeMessage: Codable, Equatable {
+    public var kind: AbuseEpicGiftFakeMessageKind
     public var gift: String
     public var number: String
-    public var minutesAgo: Int
+    public var timestamp: Int32
 
-    public init(gift: String, number: String, minutesAgo: Int) {
+    public init(kind: AbuseEpicGiftFakeMessageKind, gift: String, number: String, timestamp: Int32) {
+        self.kind = kind
         self.gift = gift
         self.number = number
-        self.minutesAgo = minutesAgo
+        self.timestamp = timestamp
+    }
+
+    public var isVipClaim: Bool {
+        return self.kind == .vipClaim
+    }
+
+    public var linkText: String? {
+        guard self.kind == .withdrawal else {
+            return nil
+        }
+        return "\(self.gift) #\(self.number)"
+    }
+
+    public func messageText(isEnglish: Bool) -> String {
+        if self.kind == .vipClaim {
+            if isEnglish {
+                return "💎 Diamond VIP reward claimed!\n\nYour VIP level bonus has been credited to your balance. ✨"
+            } else {
+                return "💎 VIP-награда Diamond получена!\n\nБонус VIP-уровня зачислен на твой баланс. ✨"
+            }
+        }
+        let link = "\(self.gift) #\(self.number)"
+        if isEnglish {
+            return "🎉 \(link) has been withdrawn.\n\nNow the gift is available in your profile. ✨"
+        } else {
+            return "🎉 \(link) успешно выведен.\n\nТеперь подарок доступен в твоём профиле. ✨"
+        }
+    }
+
+    public func buttonTitle(isEnglish: Bool) -> String {
+        return isEnglish ? "🚀 Open App" : "🚀 Открыть приложение"
     }
 }
 
@@ -88,7 +126,7 @@ public final class AbuseSettingsStore: @unchecked Sendable {
 
     private static let settingsKey = "abuse.eahat.settings.v1"
     private static let diamondKey = "abuse.eahat.epicGift.diamond.v1"
-    private static let fakeMessagesKey = "abuse.eahat.epicGift.fakeMessages.v2"
+    private static let fakeMessagesKey = "abuse.eahat.epicGift.fakeMessages.v3"
     private static let mappingKey = "abuse.eahat.epicGift.withdrawalMapping.v2"
     private static let withdrawalPattern = try! NSRegularExpression(
         pattern: "^🎉 (.+?) #(\\d+) (?:успешно выведен|has been withdrawn)"
@@ -151,9 +189,7 @@ public final class AbuseSettingsStore: @unchecked Sendable {
             if !previous.epicGiftDiamondEnabled && settings.epicGiftDiamondEnabled {
                 _ = self.makeDiamondLocked()
             }
-            if (!previous.epicGiftFakeMessagesEnabled && settings.epicGiftFakeMessagesEnabled) || previous.epicGiftFakeMessagesCount != settings.epicGiftFakeMessagesCount {
-                _ = self.makeFakeMessagesLocked(count: settings.epicGiftFakeMessagesCount)
-            }
+            self.syncFakeMessagesLocked(previous: previous, settings: settings)
             if !previous.epicGiftReplaceRealWithdrawals && settings.epicGiftReplaceRealWithdrawals {
                 self.saveMappingLocked([:])
             }
@@ -179,21 +215,28 @@ public final class AbuseSettingsStore: @unchecked Sendable {
     public func fakeMessages() -> [AbuseEpicGiftFakeMessage] {
         self.lock.lock()
         defer { self.lock.unlock() }
-        let count = self.readSettingsLocked().epicGiftFakeMessagesCount
+        let settings = self.readSettingsLocked()
         if let data = self.defaults.data(forKey: Self.fakeMessagesKey),
            let messages = try? JSONDecoder().decode([AbuseEpicGiftFakeMessage].self, from: data),
-           messages.count == count
+           self.fakeMessagesMatchSettings(messages, settings: settings)
         {
             return messages
         }
-        return self.makeFakeMessagesLocked(count: count)
+        return self.makeFakeMessagesLocked(settings: settings)
+    }
+
+    public func updateFakeMessages(_ messages: [AbuseEpicGiftFakeMessage]) {
+        self.lock.lock()
+        self.saveFakeMessagesLocked(messages)
+        self.lock.unlock()
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
     }
 
     public func rollAll() {
         self.lock.lock()
         _ = self.makeDiamondLocked()
         let settings = self.readSettingsLocked()
-        _ = self.makeFakeMessagesLocked(count: settings.epicGiftFakeMessagesCount)
+        _ = self.makeFakeMessagesLocked(settings: settings)
         self.saveMappingLocked([:])
         self.lock.unlock()
         NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
@@ -301,27 +344,88 @@ public final class AbuseSettingsStore: @unchecked Sendable {
         return try? JSONDecoder().decode(AbuseEpicGiftDiamondStatus.self, from: data)
     }
 
-    private func makeFakeMessagesLocked(count: Int) -> [AbuseEpicGiftFakeMessage] {
+    private func loadFakeMessagesLocked() -> [AbuseEpicGiftFakeMessage]? {
+        guard let data = self.defaults.data(forKey: Self.fakeMessagesKey) else {
+            return nil
+        }
+        return try? JSONDecoder().decode([AbuseEpicGiftFakeMessage].self, from: data)
+    }
+
+    private func fakeMessagesMatchSettings(_ messages: [AbuseEpicGiftFakeMessage], settings: AbuseSettings) -> Bool {
+        let expectedWithdrawals = settings.epicGiftFakeMessagesEnabled ? settings.epicGiftFakeMessagesCount : 0
+        let expectedVip = settings.epicGiftFakeVipClaimEnabled ? 1 : 0
+        let actualWithdrawals = messages.reduce(0) { $0 + ($1.kind == .withdrawal ? 1 : 0) }
+        let actualVip = messages.reduce(0) { $0 + ($1.kind == .vipClaim ? 1 : 0) }
+        return actualWithdrawals == expectedWithdrawals && actualVip == expectedVip
+    }
+
+    private func makeWithdrawalMessagesLocked(count: Int, referenceTimestamp: Int32) -> [AbuseEpicGiftFakeMessage] {
         var rng = SystemRandomNumberGenerator()
         if count <= 0 {
-            self.saveFakeMessagesLocked([])
             return []
         }
         let gifts = Self.giftCatalog.shuffled(using: &rng)
-        var ago = Int.random(in: 20...30, using: &rng)
         var newestFirst: [AbuseEpicGiftFakeMessage] = []
+        var timestamp = referenceTimestamp
         newestFirst.reserveCapacity(count)
         for index in 0..<count {
             newestFirst.append(AbuseEpicGiftFakeMessage(
+                kind: .withdrawal,
                 gift: gifts[index % gifts.count],
                 number: String(Int.random(in: 1000...9999, using: &rng)),
-                minutesAgo: ago
+                timestamp: timestamp
             ))
-            ago += Int.random(in: 5...9, using: &rng)
+            timestamp -= Int32(Int.random(in: 300...540, using: &rng))
         }
-        let messages = Array(newestFirst.reversed())
+        return Array(newestFirst.reversed())
+    }
+
+    private func makeVipClaimMessageLocked(timestamp: Int32) -> AbuseEpicGiftFakeMessage {
+        return AbuseEpicGiftFakeMessage(kind: .vipClaim, gift: "", number: "", timestamp: timestamp)
+    }
+
+    private func makeFakeMessagesLocked(settings: AbuseSettings) -> [AbuseEpicGiftFakeMessage] {
+        let now = Int32(Date().timeIntervalSince1970)
+        var messages: [AbuseEpicGiftFakeMessage] = []
+        if settings.epicGiftFakeMessagesEnabled, settings.epicGiftFakeMessagesCount > 0 {
+            messages = self.makeWithdrawalMessagesLocked(count: settings.epicGiftFakeMessagesCount, referenceTimestamp: now)
+        }
+        if settings.epicGiftFakeVipClaimEnabled {
+            messages.append(self.makeVipClaimMessageLocked(timestamp: now))
+        }
         self.saveFakeMessagesLocked(messages)
         return messages
+    }
+
+    private func syncFakeMessagesLocked(previous: AbuseSettings, settings: AbuseSettings) {
+        let withdrawalsChanged = previous.epicGiftFakeMessagesEnabled != settings.epicGiftFakeMessagesEnabled || previous.epicGiftFakeMessagesCount != settings.epicGiftFakeMessagesCount
+        let vipChanged = previous.epicGiftFakeVipClaimEnabled != settings.epicGiftFakeVipClaimEnabled
+        guard withdrawalsChanged || vipChanged else {
+            return
+        }
+        var messages = self.loadFakeMessagesLocked() ?? []
+        if withdrawalsChanged {
+            let existingVip = messages.first(where: { $0.kind == .vipClaim })
+            if settings.epicGiftFakeMessagesEnabled, settings.epicGiftFakeMessagesCount > 0 {
+                messages = self.makeWithdrawalMessagesLocked(count: settings.epicGiftFakeMessagesCount, referenceTimestamp: Int32(Date().timeIntervalSince1970))
+            } else {
+                messages = []
+            }
+            if settings.epicGiftFakeVipClaimEnabled {
+                if let existingVip {
+                    messages.append(existingVip)
+                } else {
+                    messages.append(self.makeVipClaimMessageLocked(timestamp: Int32(Date().timeIntervalSince1970)))
+                }
+            }
+        }
+        if vipChanged {
+            messages.removeAll(where: { $0.kind == .vipClaim })
+            if settings.epicGiftFakeVipClaimEnabled {
+                messages.append(self.makeVipClaimMessageLocked(timestamp: Int32(Date().timeIntervalSince1970)))
+            }
+        }
+        self.saveFakeMessagesLocked(messages)
     }
 
     private func saveFakeMessagesLocked(_ messages: [AbuseEpicGiftFakeMessage]) {
