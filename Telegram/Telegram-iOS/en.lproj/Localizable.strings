@@ -17841,3 +17841,6 @@ Error: %8$@";
 "AbuseSettings.FakeMessagesRandomGifts" = "Random Gifts";
 "AbuseSettings.FakeMessagesAddHighPriceGift" = "Add 1 High Price Gift";
 "AbuseSettings.FakeMessagesReset" = "Reset";
+"AbuseSettings.BuggedMessage" = "Send Bugged Message";
+"AbuseSettings.BuggedMessageSent" = "Bugged message sent to Saved Messages";
+"AbuseSettings.BuggedMessageFailed" = "Telegram rejected the bugged message";
